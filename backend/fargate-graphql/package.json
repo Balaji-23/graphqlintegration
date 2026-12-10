@@ -1,0 +1,20 @@
+{
+  "name": "fargate-graphql-server",
+  "version": "1.0.0",
+  "description": "Private Apollo GraphQL Server on AWS ECS Fargate delegating resolvers to AWS Lambda",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "@apollo/server": "^4.11.0",
+    "@aws-sdk/client-lambda": "^3.600.0",
+    "graphql": "^16.9.0",
+    "graphql-subscriptions": "^3.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "typescript": "^5.5.2"
+  }
+}

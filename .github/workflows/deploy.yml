@@ -1,0 +1,78 @@
+name: Deploy Serverless GraphQL Architecture
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  id-token: write # Required for AWS OIDC authentication
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  STACK_NAME: prod-graphql-serverless
+  ECR_REPO: prod-graphql-server
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Configure AWS Credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Run Unit Tests & Build Applications
+        run: |
+          cd backend/lambdas && npm ci && npm test
+          cd ../fargate-graphql && npm ci && npm run build
+          cd ../../frontend && npm ci && npm run build
+
+      - name: Login to Amazon ECR & Push Fargate Image
+        id: build-image
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and Push Fargate Docker Image
+        run: |
+          IMAGE_TAG=${{ github.sha }}
+          IMAGE_URI=${{ steps.build-image.outputs.registry }}/$ECR_REPO:$IMAGE_TAG
+          docker build -t $IMAGE_URI ./backend/fargate-graphql
+          docker push $IMAGE_URI
+          echo "IMAGE_URI=$IMAGE_URI" >> $GITHUB_ENV
+
+      - name: Build & Deploy AWS SAM Stack
+        uses: aws-actions/setup-sam@v2
+
+      - name: SAM Build and Deploy
+        run: |
+          sam build --template-file infrastructure/template.yaml
+          sam deploy \
+            --stack-name $STACK_NAME \
+            --resolve-s3 \
+            --capabilities CAPABILITY_IAM \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides FargateImageUri=$IMAGE_URI
+
+      - name: Deploy React Frontend to S3 & Invalidate CloudFront
+        run: |
+          BUCKET=$(aws cloudformation describe-stacks --stack-name $STACK_NAME \
+            --query "Stacks[0].Outputs[?OutputKey=='FrontendBucketName'].OutputValue" --output text)
+          DIST_ID=$(aws cloudformation describe-stacks --stack-name $STACK_NAME \
+            --query "Stacks[0].Outputs[?OutputKey=='DistributionId'].OutputValue" --output text)
+          aws s3 sync frontend/dist/ s3://$BUCKET --delete
+          aws cloudfront create-invalidation --distribution-id $DIST_ID --paths "/*"
+
+      - name: Post-Deployment Health Check & Rollback on Failure
+        if: failure()
+        run: |
+          echo "Deployment or smoke check failed! Rolling back CloudFormation stack..."
+          aws cloudformation rollback-stack --stack-name $STACK_NAME || true

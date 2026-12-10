@@ -1,0 +1,25 @@
+{
+  "name": "serverless-graphql-frontend",
+  "version": "1.0.0",
+  "description": "React SPA frontend hosted on private S3 + CloudFront OAC",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@apollo/client": "^3.11.8",
+    "graphql": "^16.9.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.11",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.2",
+    "typescript": "^5.5.2",
+    "vite": "^5.4.8"
+  }
+}
